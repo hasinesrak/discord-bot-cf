@@ -1,0 +1,38 @@
+name = "discord-bot-cf"
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# ── Environment Variables (set via `wrangler secret put`) ──────────
+# DISCORD_PUBLIC_KEY   — from Discord Developer Portal > App > General Information
+# DISCORD_BOT_TOKEN    — from Discord Developer Portal > App > Bot
+# DISCORD_APP_ID       — from Discord Developer Portal > App > General Information
+# TINYFISH_API_KEY     — from https://agent.tinyfish.ai/api-keys
+# DISCORD_GUILD_ID     — [optional] dev guild for instant command registration
+
+[vars]
+DISCORD_GUILD_ID = ""
+
+# ── Durable Objects ───────────────────────────────────────────────
+# Required for .search prefix command support (Discord Gateway).
+# The Durable Object maintains a persistent WebSocket to Discord's
+# Gateway so we can receive MESSAGE_CREATE events in real-time.
+#
+# NOTE: Durable Objects require a paid Cloudflare Workers plan
+# (Workers Paid). On the free plan, remove this section and
+# the bot will work with /search slash commands only.
+
+[[durable_objects.bindings]]
+name = "DISCORD_GATEWAY_DO"
+class_name = "DiscordGatewayDO"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["DiscordGatewayDO"]
+
+# ── Cron Trigger ─────────────────────────────────────────────────
+# Keeps the Gateway DO alive by checking its health every 5 minutes.
+# If the DO's WebSocket drops, the cron triggers a reconnect.
+
+[triggers]
+crons = ["*/5 * * * *"]

@@ -1,0 +1,19 @@
+{
+  "name": "discord-bot-cf",
+  "version": "1.0.0",
+  "description": "Modular Discord bot running on Cloudflare Workers with TinyFish search",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "register": "node scripts/register.js",
+    "register:guild": "node scripts/register.js --guild"
+  },
+  "dependencies": {
+    "discord-interactions": "^4.1.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

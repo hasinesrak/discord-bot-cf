@@ -1,0 +1,64 @@
+# ──────────────────────────────────────────────
+# Deploy to Cloudflare Workers on every push to main
+# ──────────────────────────────────────────────
+#
+# Setup:
+#   1. Push this repo to GitHub
+#   2. In GitHub repo → Settings → Secrets → Actions, add:
+#      - CLOUDFLARE_API_TOKEN  (from Cloudflare dashboard)
+#      - DISCORD_APP_ID
+#      - DISCORD_PUBLIC_KEY
+#      - DISCORD_BOT_TOKEN
+#      - TINYFISH_API_KEY
+#      - DISCORD_GUILD_ID  (optional, for dev)
+#   3. Push to main — deploys automatically
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # manual trigger
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Deploy to Cloudflare Workers
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run build check
+        run: npx wrangler deploy --dry-run
+
+      - name: Register slash commands
+        run: node scripts/register.js
+        env:
+          DISCORD_APP_ID: ${{ secrets.DISCORD_APP_ID }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          secrets: |
+            DISCORD_APP_ID
+            DISCORD_PUBLIC_KEY
+            DISCORD_BOT_TOKEN
+            TINYFISH_API_KEY
+        env:
+          DISCORD_APP_ID: ${{ secrets.DISCORD_APP_ID }}
+          DISCORD_PUBLIC_KEY: ${{ secrets.DISCORD_PUBLIC_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
