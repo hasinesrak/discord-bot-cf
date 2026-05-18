@@ -25,6 +25,7 @@ import { executeNews } from './commands/news.js';
 import { executeSummarize } from './commands/summarize.js';
 import { executeTranslate } from './commands/translate.js';
 import { runSearch } from './core/search-runner.js';
+import { errorEmbed } from './utils/embed.js';
 
 export { DiscordGatewayDO } from './discord/gateway-do.js';
 
@@ -54,6 +55,11 @@ export default {
     // ── Gateway DO control ──────────────────
     if (url.pathname.startsWith('/gateway/')) {
       return handleGatewayRequest(request, env, url);
+    }
+
+    // ── Bridge webhook — receives .search commands from the Gateway bridge ──
+    if (request.method === 'POST' && url.pathname === '/webhook') {
+      return handleBridgeWebhook(request, env);
     }
 
     // ── Discord interaction webhook ──────────
@@ -384,6 +390,90 @@ async function handleGatewayRequest(request, env, url) {
   }
 
   return corsResponse({ error: 'Unknown gateway endpoint' }, 404);
+}
+
+// ── Bridge webhook handler ────────────────────
+//
+// Receives .search commands from the standalone Gateway bridge.
+// The bridge POSTs { channel_id, query, username } here.
+// We run the search and POST the result back to Discord via REST API.
+//
+// Auth: X-Bridge-Key header must match BRIDGE_SECRET env var.
+//
+
+async function handleBridgeWebhook(request, env) {
+  // Simple shared-secret auth
+  const bridgeKey = request.headers.get('X-Bridge-Key');
+  const expected = env.BRIDGE_SECRET;
+  if (expected && bridgeKey !== expected) {
+    return corsResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return corsResponse({ error: 'Invalid JSON' }, 400);
+  }
+
+  const { channel_id, query, username } = payload;
+  if (!channel_id || !query) {
+    return corsResponse({ error: 'Missing channel_id or query' }, 400);
+  }
+
+  console.log(`🔍 Bridge .search "${query}" in #${channel_id} from @${username || 'unknown'}`);
+
+  // Run asynchronously — return 202 immediately
+  env.ctx.waitUntil?.(runBridgeSearch(channel_id, query, username, env));
+
+  return corsResponse({ status: 'accepted' }, 202);
+}
+
+async function runBridgeSearch(channelId, query, username, env) {
+  const botToken = env.DISCORD_BOT_TOKEN;
+  if (!botToken) {
+    console.error('DISCORD_BOT_TOKEN not set — cannot send response');
+    return;
+  }
+
+  try {
+    globalThis.TINYFISH_API_KEY = env.TINYFISH_API_KEY;
+    const embeds = await runSearch(query, { username: username || 'bridge' });
+
+    // Send to Discord channel via REST API
+    const res = await fetch(
+      `https://discord.com/api/v10/channels/${channelId}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bot ${botToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ embeds }),
+      },
+    );
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      console.error(`Bridge send failed: ${res.status} ${body}`);
+    }
+  } catch (err) {
+    console.error('Bridge search error:', err);
+    try {
+      await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bot ${botToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          embeds: [errorEmbed('Search Failed', `:x: ${err.message || 'Unknown error'}`)],
+        }),
+      });
+    } catch (e) {
+      console.error('Failed to send error message:', e);
+    }
+  }
 }
 
 // ── Response helpers ──────────────────────────

@@ -8,31 +8,38 @@ compatibility_flags = ["nodejs_compat"]
 # DISCORD_BOT_TOKEN    — from Discord Developer Portal > App > Bot
 # DISCORD_APP_ID       — from Discord Developer Portal > App > General Information
 # TINYFISH_API_KEY     — from https://agent.tinyfish.ai/api-keys
+# BRIDGE_SECRET        — [optional] shared secret for standalone Gateway bridge
 # DISCORD_GUILD_ID     — [optional] dev guild for instant command registration
 
 [vars]
 DISCORD_GUILD_ID = ""
 
-# ── Durable Objects ───────────────────────────────────────────────
-# Required for .search prefix command support (Discord Gateway).
-# The Durable Object maintains a persistent WebSocket to Discord's
-# Gateway so we can receive MESSAGE_CREATE events in real-time.
+# ── .search PREFIX COMMAND SUPPORT ──────────────────────────────────
 #
-# NOTE: Durable Objects require a paid Cloudflare Workers plan
-# (Workers Paid). On the free plan, remove this section and
-# the bot will work with /search slash commands only.
+# TWO OPTIONS for .search prefix support:
+#
+# OPTION A: Standalone Gateway Bridge (FREE plan ✓)
+#   Run bridge/gateway-bridge.js on any Node.js server (VPS, Pi, etc.)
+#   It connects to Discord Gateway and POSTs .search commands to
+#   the Worker's /webhook endpoint.
+#   → No Durable Objects needed → works on Workers Free plan
+#   → Set BRIDGE_SECRET secret for webhook auth
+#
+# OPTION B: Durable Object Gateway (Paid plan)
+#   Uncomment [[durable_objects.bindings]] and [[migrations]] below.
+#   The DO maintains the Gateway connection inside Cloudflare.
+#   → Requires Workers Paid plan
+#   → Remove cron trigger if not using DO
 
-[[durable_objects.bindings]]
-name = "DISCORD_GATEWAY_DO"
-class_name = "DiscordGatewayDO"
-
-[[migrations]]
-tag = "v1"
-new_classes = ["DiscordGatewayDO"]
-
-# ── Cron Trigger ─────────────────────────────────────────────────
-# Keeps the Gateway DO alive by checking its health every 5 minutes.
-# If the DO's WebSocket drops, the cron triggers a reconnect.
-
-[triggers]
-crons = ["*/5 * * * *"]
+# ── Durable Objects [uncomment for Option B] ────────────────────────
+#
+# [[durable_objects.bindings]]
+# name = "DISCORD_GATEWAY_DO"
+# class_name = "DiscordGatewayDO"
+#
+# [[migrations]]
+# tag = "v1"
+# new_classes = ["DiscordGatewayDO"]
+#
+# [triggers]
+# crons = ["*/5 * * * *"]
