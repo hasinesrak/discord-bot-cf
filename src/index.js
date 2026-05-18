@@ -21,6 +21,9 @@ import { CommandContext } from './core/context.js';
 import { getPublicKey } from './utils/helpers.js';
 import { executeSearchSlash } from './commands/search.js';
 import { executeDefine } from './commands/define.js';
+import { executeNews } from './commands/news.js';
+import { executeSummarize } from './commands/summarize.js';
+import { executeTranslate } from './commands/translate.js';
 import { runSearch } from './core/search-runner.js';
 
 export { DiscordGatewayDO } from './discord/gateway-do.js';
@@ -83,11 +86,15 @@ export default {
           if (body.type === 5) {
             // DEFERRED — route to the correct async handler
             const cmdName = cmdCtx.commandName;
-            if (cmdName === 'search') {
-              ctx.waitUntil(executeSearchSlash(cmdCtx));
-            } else if (cmdName === 'define') {
-              ctx.waitUntil(executeDefine(cmdCtx));
-            }
+            const handlers = {
+              search:    executeSearchSlash,
+              define:    executeDefine,
+              news:      executeNews,
+              summarize: executeSummarize,
+              translate: executeTranslate,
+            };
+            const handler = handlers[cmdName];
+            if (handler) ctx.waitUntil(handler(cmdCtx));
           }
           return response;
         }
